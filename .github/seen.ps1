@@ -94,7 +94,20 @@ Set-Content "$PWD\Klubok.msi" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`n
 Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" SmartScreenEnabled "Warn"
 Remove-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" EnableSmartScreen -ErrorAction SilentlyContinue
 if ($What -match "russian") {
-  if ($What -match "pack") { Install-Language ru-RU | Out-Null; Write-Host "$(Get-Date -Format HH:mm:ss) pack installed" }
+  if ($What -match "pack") { Install-Language ru-RU | Out-Null; Write-Host "$(Get-Date -Format HH:mm:ss) pack installed"
+    # Wherever the words are kept, in case the picture stays in English.
+    $marks = "в любом случае", "Система Windows защитила", "Система Windows предотвратила"
+    foreach ($d in "$env:WINDIR\System32\ru-RU", "$env:WINDIR\SystemApps", "$env:WINDIR\ru-RU", "$env:WINDIR\SystemResources") {
+      foreach ($f in [IO.Directory]::EnumerateFiles($d, "*", "AllDirectories")) {
+        try { $b = [IO.File]::ReadAllBytes($f) } catch { continue }
+        if ($b.Length -gt 30MB) { continue }
+        foreach ($t in [Text.Encoding]::Unicode.GetString($b), [Text.Encoding]::Unicode.GetString($b, 1, $b.Length - 1), [Text.Encoding]::UTF8.GetString($b)) {
+          foreach ($m in $marks) { $i = $t.IndexOf($m, [StringComparison]::OrdinalIgnoreCase); if ($i -ge 0) { "$f | $($t.Substring([Math]::Max(0, $i - 150), [Math]::Min(500, $t.Length - [Math]::Max(0, $i - 150))) -replace '[\x00-\x1f]', ' ')" | Add-Content -Encoding utf8 out/found.txt } }
+        }
+      }
+    }
+    Write-Host "$(Get-Date -Format HH:mm:ss) searched"
+  }
   Set-WinUserLanguageList ru-RU -Force; Set-WinUILanguageOverride ru-RU; Set-Culture ru-RU; Set-WinSystemLocale ru-RU; Set-WinHomeLocation 203
   Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages "ru-RU" -Type MultiString
   # The privacy page of a new Windows covers the screen on some machines.
