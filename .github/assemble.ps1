@@ -1,4 +1,4 @@
-# Assembles the installer of a new version: same runtime and engine as the version before, new application files.
+# Assembles the installer of a new version: same runtime as the version before, new application files.
 param([Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][string]$Parts, [string]$Out = "msi")
 $ErrorActionPreference = "Stop"
 function Stop-If([bool]$wrong, $why) { if ($wrong) { throw $why } }
@@ -19,6 +19,9 @@ foreach ($name in "desktop", "shared-desktop", "updates-desktop") {
   # The old name stays: the launcher's list of jars is not touched.
   Copy-Item "parts\$name.jar" $old[0].FullName -Force
 }
+$engine = @(Get-ChildItem $image -Recurse -File -Filter klubok-engine.exe)
+Stop-If ($engine.Count -ne 1) "expected one engine, found $($engine.Count)"
+Copy-Item "parts\klubok-engine.exe" $engine[0].FullName -Force
 $cfg = "$app\Klubok.cfg"
 $text = [IO.File]::ReadAllText($cfg)
 Stop-If (-not $text.Contains($Base)) "the version is not in Klubok.cfg"
