@@ -1,5 +1,5 @@
 ﻿# What a person really sees when they download Klubok.msi with Edge in Russian, then open it: pictures and the words on the screen.
-param([Parameter(Mandatory)][string]$Url)
+param([Parameter(Mandatory)][string]$Url, [Parameter(Mandatory)][string]$What)
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
@@ -47,6 +47,7 @@ function Press($pattern, $last) {
   [Mouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 3
   return $true
 }
+if ($What -eq "edge") {
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 Write-Host "Windows $([Environment]::OSVersion.Version) Edge $((Get-Item $edge).VersionInfo.ProductVersion)"
 New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge" | Out-Null
@@ -58,22 +59,24 @@ Start-Sleep 25
 Words "downloaded"
 # The warning's row shows its buttons under the mouse only.
 $row = $t | Where-Object { $_.Name -match "Klubok.*msi" } | Select-Object -Last 1
-if ($row) { $r = $row.R; [Mouse]::SetCursorPos([int]($r.X + 60), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 2; Words "hover" }
-if (Press "^(Дополнительные действия|Другие действия|Дополнительные параметры)" $true) { Words "menu" }
+if ($row) { $r = $row.R; foreach ($d in 40, 60, 80) { [Mouse]::SetCursorPos([int]($r.X + $d), [int]($r.Y + $r.Height / 2)) | Out-Null; [Mouse]::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero); Start-Sleep 1 }; Words "hover" }
+if (Press "^(Дополнительные действия|Другие действия)" $true) { Words "menu" }
 if (Press "^(Сохранить|Оставить)$" $true) { Words "keep" }
-if (Press "^(Показать больше|Подробнее|дополнительно)$" $true) { Words "more" }
+if (Press "Open menu$" $true) { Words "arrow" }
 if (Press "^Все равно сохранить" $true) { Words "kept" }
 $file = Get-ChildItem "$env:USERPROFILE\Downloads" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 3
 $file | ForEach-Object { Write-Host "$($_.Name) $($_.Length)" }
-Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+exit 0
+}
 # The blue screen: the same file, marked as coming from the Internet, opened from the Explorer.
 curl.exe -sSL -m 60 -o "$PWD\Klubok.msi" $Url
 Set-Content "$PWD\Klubok.msi" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$Url"
 Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" SmartScreenEnabled "Warn"
 Remove-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" EnableSmartScreen -ErrorAction SilentlyContinue
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 5 }
-(New-Object -ComObject Shell.Application).ShellExecute("$PWD\Klubok.msi")
-Start-Sleep 15
+# Through the Explorer, like a double click, and without waiting for the answer.
+Start-Process explorer.exe "$PWD\Klubok.msi"
+Start-Sleep 12
 Words "opened"
 if (Press "^(More info|Подробнее)$" $false) { Words "blue-more" }
 Get-Process | Where-Object { $_.ProcessName -match "smartscreen|msiexec" } | ForEach-Object { Write-Host "$($_.ProcessName) $($_.Id)" }
