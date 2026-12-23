@@ -1,0 +1,25 @@
+name: nextday
+on:
+  workflow_dispatch:
+    inputs:
+      new: { required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Next day
+        shell: pwsh
+        env:
+          NEW: ${{ inputs.new }}
+        run: |
+          Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip" -OutFile node.zip
+          Expand-Archive node.zip node
+          ./.github/nextday.ps1 -New $env:NEW -Xray (Resolve-Path node/xray.exe).Path
