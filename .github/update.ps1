@@ -78,7 +78,22 @@ Check "a page opens through the tunnel ($answer)" ($answer -eq 204)
 # The node writes its journal a moment after the page.
 $seen = WaitFor { (Get-Content access.log -ErrorAction SilentlyContinue | Out-String) -match "gstatic" } 10
 Check "and it went through the node" $seen
-if (-not $seen) { Get-Content access.log -ErrorAction SilentlyContinue | Select-Object -Last 20; Get-NetRoute -DestinationPrefix 0.0.0.0/0, 0.0.0.0/1 -ErrorAction SilentlyContinue | Format-Table | Out-String | Write-Host }
+if (-not $seen) {
+  Get-Content access.log -ErrorAction SilentlyContinue | Select-Object -Last 20
+  Write-Host "adapter up: $(Up)  $((Get-Content $settings | Where-Object { $_ -like 'lastError=*' }) -join '')"
+  Get-CimInstance Win32_Process -Filter "Name like 'Klubok%'" | ForEach-Object { Write-Host "$($_.Name) $($_.CreationDate) parent $($_.ParentProcessId)" }
+  Get-CimInstance Win32_Process -Filter "Name = 'msiexec.exe'" | ForEach-Object { Write-Host "msiexec $($_.CreationDate)" }
+  Get-WinEvent -FilterHashtable @{ LogName = "System"; ProviderName = "Service Control Manager"; StartTime = (Get-Date).AddMinutes(-2) } -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -like "*Klubok*" } | ForEach-Object { Write-Host "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Message.Split("`n")[0])" }
+  # What a person does next: opens it again.
+  Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
+  Stop-Service KlubokEngine -Force -ErrorAction SilentlyContinue
+  Clear-Content access.log -ErrorAction SilentlyContinue
+  Start-Process $exe
+  WaitFor { Up } 40 | Out-Null
+  Start-Sleep 10
+  Check "a second try works ($(Page), $((Get-Content access.log | Out-String) -match 'gstatic'))" (Up)
+}
 # The service keeps the tunnel when the app is killed: stopped first, or the machine has no network once the node is gone.
 Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Service KlubokEngine -Force

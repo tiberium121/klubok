@@ -5,6 +5,9 @@ on:
       new:
         description: "Version to install over the older ones"
         required: true
+      olds:
+        description: "Older versions, as a JSON list; one can be there several times"
+        default: '["0.4.6", "0.4.4", "0.4.2"]'
 
 permissions:
   contents: read
@@ -16,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        old: ["0.4.6", "0.4.4", "0.4.2"]
+        old: ${{ fromJSON(inputs.olds) }}
     steps:
       - uses: actions/checkout@v4
       - name: Update
