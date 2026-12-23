@@ -20,19 +20,29 @@ function Shot($name) {
   $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
   $i.Save("$PWD/out/$n-$name.png"); $g.Dispose(); $i.Dispose()
 }
+$cache = New-Object System.Windows.Automation.CacheRequest
+foreach ($p in $A::NameProperty, $A::ControlTypeProperty, $A::BoundingRectangleProperty, $A::IsOffscreenProperty) { $cache.Add($p) }
+$all = [System.Windows.Automation.Condition]::TrueCondition
+# Asked for in one go: property by property, a page takes minutes.
 function Tree {
-  foreach ($w in $A::RootElement.FindAll("Children", [System.Windows.Automation.Condition]::TrueCondition)) {
-    foreach ($e in $w.FindAll("Subtree", [System.Windows.Automation.Condition]::TrueCondition)) {
-      try { if ($e.Current.Name -and -not $e.Current.IsOffscreen) { [pscustomobject]@{ Win = $w.Current.Name; Type = $e.Current.ControlType.ProgrammaticName -replace "ControlType."; Name = $e.Current.Name; E = $e } } } catch {}
+  $c = $cache.Activate()
+  try {
+    foreach ($w in $A::RootElement.FindAll("Children", $all)) {
+      try {
+        foreach ($e in $w.FindAll("Subtree", $all)) {
+          $k = $e.Cached
+          if ($k.Name -and -not $k.IsOffscreen) { [pscustomobject]@{ Win = $w.Cached.Name; Type = $k.ControlType.ProgrammaticName -replace "ControlType."; Name = $k.Name; R = $k.BoundingRectangle } }
+        }
+      } catch {}
     }
-  }
+  } finally { $c.Dispose() }
 }
-function Words($name) { Shot $name; $script:t = @(Tree); $t | ForEach-Object { "$($_.Type) | $($_.Name)" } | Set-Content -Encoding utf8 "out/$n-$name.txt"; Write-Host "$n $name : $($t.Count) texts" }
+function Words($name) { Shot $name; $script:t = @(Tree); $t | ForEach-Object { "$($_.Type) | $($_.Name)" } | Set-Content -Encoding utf8 "out/$n-$name.txt"; Write-Host "$(Get-Date -Format HH:mm:ss) $n $name : $($t.Count) texts" }
 function Press($pattern, $last) {
   $hit = @($t | Where-Object { $_.Name -match $pattern -and $_.Type -match "Button|MenuItem|Hyperlink|Text|ListItem" })
   if (-not $hit) { Write-Host "NOT FOUND $pattern"; return $false }
   $x = if ($last) { $hit[-1] } else { $hit[0] }
-  $r = $x.E.Current.BoundingRectangle
+  $r = $x.R
   Write-Host "press [$($x.Type)] $($x.Name)"
   [Mouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 3
   return $true
@@ -48,7 +58,7 @@ Start-Sleep 25
 Words "downloaded"
 # The warning's row shows its buttons under the mouse only.
 $row = $t | Where-Object { $_.Name -match "Klubok.*msi" } | Select-Object -Last 1
-if ($row) { $r = $row.E.Current.BoundingRectangle; [Mouse]::SetCursorPos([int]($r.X + 60), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 2; Words "hover" }
+if ($row) { $r = $row.R; [Mouse]::SetCursorPos([int]($r.X + 60), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 2; Words "hover" }
 if (Press "^(Дополнительные действия|Другие действия|Дополнительные параметры)" $true) { Words "menu" }
 if (Press "^(Сохранить|Оставить)$" $true) { Words "keep" }
 if (Press "^(Показать больше|Подробнее|дополнительно)$" $true) { Words "more" }
