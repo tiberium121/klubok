@@ -1,0 +1,35 @@
+name: assemble
+on:
+  workflow_dispatch:
+    inputs:
+      new:
+        description: "Version to assemble; its pre-release holds windows-parts.zip"
+        required: true
+      base:
+        description: "Published version to start from"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Assemble
+        shell: pwsh
+        env:
+          NEW: ${{ inputs.new }}
+          BASE: ${{ inputs.base }}
+        run: |
+          Invoke-WebRequest "https://github.com/tiberium121/klubok/releases/download/v$env:NEW/windows-parts.zip" -OutFile windows-parts.zip
+          ./.github/assemble.ps1 -New $env:NEW -Base $env:BASE -Parts windows-parts.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-msi
+          path: msi/*.msi
+          retention-days: 7
