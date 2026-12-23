@@ -73,11 +73,19 @@ curl.exe -sSL -m 60 -o "$PWD\Klubok.msi" $Url
 Set-Content "$PWD\Klubok.msi" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$Url"
 Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" SmartScreenEnabled "Warn"
 Remove-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" EnableSmartScreen -ErrorAction SilentlyContinue
+if ($What -match "russian") {
+  if ($What -match "pack") { Install-Language ru-RU | Out-Null; Write-Host "$(Get-Date -Format HH:mm:ss) pack installed" }
+  Set-WinUserLanguageList ru-RU -Force; Set-WinUILanguageOverride ru-RU; Set-Culture ru-RU; Set-WinSystemLocale ru-RU; Set-WinHomeLocation 203
+  Set-ItemProperty "HKCU:\Control Panel\Desktop" PreferredUILanguages "ru-RU" -Type MultiString
+  # The privacy page of a new Windows covers the screen on some machines.
+  Get-Process WWAHost, UserOOBEBroker, WebExperienceHostApp, smartscreen, explorer -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep 5
+}
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 5 }
 # Through the Explorer, like a double click, and without waiting for the answer.
 Start-Process explorer.exe "$PWD\Klubok.msi"
 Start-Sleep 12
 Words "opened"
-if (Press "^(More info|Подробнее)$" $false) { Words "blue-more" }
+if (Press "^(More info|Подробнее|Дополнительно|Дополнительные сведения)$" $false) { Words "blue-more" }
 Get-Process | Where-Object { $_.ProcessName -match "smartscreen|msiexec" } | ForEach-Object { Write-Host "$($_.ProcessName) $($_.Id)" }
 exit 0
