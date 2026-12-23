@@ -1,0 +1,83 @@
+# Installs a published Klubok.msi over an older published one and checks that the settings are kept.
+param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [Parameter(Mandatory)][string]$Xray)
+$ErrorActionPreference = "Stop"
+$failed = @()
+function Check($name, [bool]$ok) {
+  if ($ok) { Write-Host "OK     $name" } else { Write-Host "ECHEC  $name"; $script:failed += $name }
+}
+function WaitFor([scriptblock]$test, [int]$seconds) {
+  for ($i = 0; $i -lt $seconds * 2; $i++) { if (& $test) { return $true }; Start-Sleep -Milliseconds 500 }
+  return $false
+}
+function Up { (Get-NetAdapter Klubok -ErrorAction SilentlyContinue).Status -eq "Up" }
+function Page { try { (Invoke-WebRequest "https://www.gstatic.com/generate_204" -TimeoutSec 20 -UseBasicParsing).StatusCode } catch { "$_" } }
+$exe = "$env:ProgramFiles\Klubok\Klubok.exe"
+$settings = "$env:APPDATA\Klubok\settings.properties"
+$key = "https://subscription.example.invalid/test"
+foreach ($v in $Old, $New) { Invoke-WebRequest "https://github.com/tiberium121/klubok/releases/download/v$v/Klubok.msi" -OutFile "$v.msi" }
+
+$net = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
+$address = $net.IPv4Address[0].IPAddress
+$id = "11111111-2222-4333-8444-555555555555"
+@{ # a throwaway node on this machine
+  log = @{ loglevel = "warning"; access = "$PWD\access.log" }
+  inbounds = @(@{ port = 9443; listen = "0.0.0.0"; protocol = "vless"; settings = @{ clients = @(@{ id = $id }); decryption = "none" } })
+  dns = @{ servers = @("https://1.1.1.1/dns-query"); queryStrategy = "UseIPv4" }
+  outbounds = @(
+    @{ tag = "out"; protocol = "freedom"; settings = @{ domainStrategy = "UseIPv4" }; streamSettings = @{ sockopt = @{ interface = $net.InterfaceAlias } } },
+    @{ tag = "names"; protocol = "dns" })
+  routing = @{ rules = @(@{ type = "field"; port = "53"; outboundTag = "names" }) }
+} | ConvertTo-Json -Depth 9 | Set-Content node.json
+$node = Start-Process $Xray "run -c node.json" -PassThru -NoNewWindow
+$body = ConvertTo-Json -Compress -Depth 12 -InputObject @(@{
+  remarks = "France"
+  dns = @{ servers = @("1.1.1.1"); queryStrategy = "UseIPv4" }
+  inbounds = @()
+  outbounds = @(
+    @{ tag = "proxy"; protocol = "vless"; streamSettings = @{ network = "tcp"; security = "none" }
+       settings = @{ vnext = @(@{ address = $address; port = 9443; users = @(@{ id = $id; encryption = "none" }) }) } },
+    @{ tag = "direct"; protocol = "freedom" })
+  routing = @{ rules = @(@{ type = "field"; network = "tcp,udp"; outboundTag = "proxy" }) }
+})
+
+# 1. The old version, with the key as its own engine stores it, connected.
+$p = Start-Process msiexec "/i $Old.msi /qn /norestart" -Wait -PassThru
+Check "$Old installed (exit $($p.ExitCode))" ($p.ExitCode -eq 0)
+$engine = (Get-ChildItem "$env:ProgramFiles\Klubok" -Recurse -Filter klubok-engine.exe | Select-Object -First 1).FullName
+$parsed = ((@{ op = "parse"; body = $body } | ConvertTo-Json -Compress) | & $engine call | Select-Object -First 1 | ConvertFrom-Json).result
+Check "the engine of $Old reads the key" (-not [string]::IsNullOrEmpty($parsed))
+$safe = [regex]::Replace($parsed.Replace("\", "\\"), "[^\x20-\x7e]", { "\u{0:x4}" -f [int][char]$args[0].Value })
+New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
+@("onboarded=true", "connectOnOpen=true", "updatedAt=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())", "key=$key", "parsed=$safe") |
+  Set-Content $settings -Encoding ascii
+Start-Process $exe
+Check "$Old connects with it" (WaitFor { Up } 60)
+Start-Sleep 8
+
+# 2. The update, with the command the app itself uses, over the connected app.
+$p = Start-Process msiexec "/i `"$PWD\$New.msi`" /passive /norestart" -Wait -PassThru
+Check "$New installed over it (exit $($p.ExitCode))" ($p.ExitCode -in 0, 3010)
+Start-Sleep 5
+$shown = @(Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue |
+  Where-Object DisplayName -like "Klubok*" | ForEach-Object DisplayVersion)
+Check "one Klubok, version $($shown -join ', ')" ($shown.Count -eq 1 -and $shown[0] -like "$New*")
+$answer = Page
+Check "the network works right after the update ($answer)" ($answer -eq 204)
+$kept = Get-Content $settings
+Check "the key is still there" (($kept | Out-String).Replace("\:", ":") -match [regex]::Escape("key=$key"))
+Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
+WaitFor { -not (Up) } 20 | Out-Null
+Clear-Content access.log -ErrorAction SilentlyContinue
+
+# 3. Opened again: connected with the key of before.
+Start-Process $exe
+Check "$New connects with the key of $Old" (WaitFor { Up } 60)
+Start-Sleep 10
+$answer = Page
+Check "a page opens through the tunnel ($answer)" ($answer -eq 204)
+Check "and it went through the node" ((Get-Content access.log -ErrorAction SilentlyContinue | Out-String) -match "gstatic")
+# The app first: left connected to a node that is gone, the machine has no network for the steps after this one.
+Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
+WaitFor { -not (Up) } 20 | Out-Null
+Stop-Process $node -Force -ErrorAction SilentlyContinue
+if ($failed.Count) { Write-Host "`n$($failed.Count) echec(s)"; exit 1 }
