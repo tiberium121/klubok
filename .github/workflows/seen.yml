@@ -1,0 +1,26 @@
+name: seen
+on:
+  workflow_dispatch:
+    inputs:
+      version: { required: true, type: string }
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./.github/seen.ps1 -Url "https://github.com/tiberium121/klubok/releases/download/v$env:VERSION/Klubok.msi"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "seen-${{ matrix.os }}", path: out, retention-days: 1 }

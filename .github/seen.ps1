@@ -1,0 +1,70 @@
+﻿# What a person really sees when they download Klubok.msi with Edge in Russian, then open it: pictures and the words on the screen.
+param([Parameter(Mandatory)][string]$Url)
+$ErrorActionPreference = "Continue"
+New-Item -ItemType Directory -Force out | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Mouse {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(400); mouse_event(2,0,0,0,UIntPtr.Zero); mouse_event(4,0,0,0,UIntPtr.Zero); }
+}
+"@
+$A = [System.Windows.Automation.AutomationElement]
+$n = 0
+function Shot($name) {
+  $script:n++
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
+  $i.Save("$PWD/out/$n-$name.png"); $g.Dispose(); $i.Dispose()
+}
+function Tree {
+  foreach ($w in $A::RootElement.FindAll("Children", [System.Windows.Automation.Condition]::TrueCondition)) {
+    foreach ($e in $w.FindAll("Subtree", [System.Windows.Automation.Condition]::TrueCondition)) {
+      try { if ($e.Current.Name -and -not $e.Current.IsOffscreen) { [pscustomobject]@{ Win = $w.Current.Name; Type = $e.Current.ControlType.ProgrammaticName -replace "ControlType."; Name = $e.Current.Name; E = $e } } } catch {}
+    }
+  }
+}
+function Words($name) { Shot $name; $script:t = @(Tree); $t | ForEach-Object { "$($_.Type) | $($_.Name)" } | Set-Content -Encoding utf8 "out/$n-$name.txt"; Write-Host "$n $name : $($t.Count) texts" }
+function Press($pattern, $last) {
+  $hit = @($t | Where-Object { $_.Name -match $pattern -and $_.Type -match "Button|MenuItem|Hyperlink|Text|ListItem" })
+  if (-not $hit) { Write-Host "NOT FOUND $pattern"; return $false }
+  $x = if ($last) { $hit[-1] } else { $hit[0] }
+  $r = $x.E.Current.BoundingRectangle
+  Write-Host "press [$($x.Type)] $($x.Name)"
+  [Mouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 3
+  return $true
+}
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+Write-Host "Windows $([Environment]::OSVersion.Version) Edge $((Get-Item $edge).VersionInfo.ProductVersion)"
+New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge" | Out-Null
+Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Edge" HideFirstRunExperience 1 -Type DWord
+Start-Process $edge "--lang=ru --no-first-run --force-renderer-accessibility --start-maximized --user-data-dir=$env:TEMP\e about:blank"
+Start-Sleep 8
+Start-Process $edge "--lang=ru --user-data-dir=$env:TEMP\e $Url"
+Start-Sleep 25
+Words "downloaded"
+# The warning's row shows its buttons under the mouse only.
+$row = $t | Where-Object { $_.Name -match "Klubok.*msi" } | Select-Object -Last 1
+if ($row) { $r = $row.E.Current.BoundingRectangle; [Mouse]::SetCursorPos([int]($r.X + 60), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep 2; Words "hover" }
+if (Press "^(Дополнительные действия|Другие действия|Дополнительные параметры)" $true) { Words "menu" }
+if (Press "^(Сохранить|Оставить)$" $true) { Words "keep" }
+if (Press "^(Показать больше|Подробнее|дополнительно)$" $true) { Words "more" }
+if (Press "^Все равно сохранить" $true) { Words "kept" }
+$file = Get-ChildItem "$env:USERPROFILE\Downloads" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 3
+$file | ForEach-Object { Write-Host "$($_.Name) $($_.Length)" }
+Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+# The blue screen: the same file, marked as coming from the Internet, opened from the Explorer.
+curl.exe -sSL -m 60 -o "$PWD\Klubok.msi" $Url
+Set-Content "$PWD\Klubok.msi" -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$Url"
+Set-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer" SmartScreenEnabled "Warn"
+Remove-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\System" EnableSmartScreen -ErrorAction SilentlyContinue
+if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 5 }
+(New-Object -ComObject Shell.Application).ShellExecute("$PWD\Klubok.msi")
+Start-Sleep 15
+Words "opened"
+if (Press "^(More info|Подробнее)$" $false) { Words "blue-more" }
+Get-Process | Where-Object { $_.ProcessName -match "smartscreen|msiexec" } | ForEach-Object { Write-Host "$($_.ProcessName) $($_.Id)" }
+exit 0
