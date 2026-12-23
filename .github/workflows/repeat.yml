@@ -1,0 +1,29 @@
+name: repeat
+on:
+  workflow_dispatch:
+    inputs:
+      a: { required: true }
+      b: { required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repeat
+        shell: pwsh
+        env:
+          A: ${{ inputs.a }}
+          B: ${{ inputs.b }}
+        run: |
+          Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip" -OutFile node.zip
+          Expand-Archive node.zip node
+          ./.github/repeat.ps1 -Old $env:A -New $env:B -Xray (Resolve-Path node/xray.exe).Path
