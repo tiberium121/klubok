@@ -1,0 +1,29 @@
+name: update
+on:
+  workflow_dispatch:
+    inputs:
+      new:
+        description: "Version to install over the older ones"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        old: ["0.4.6", "0.4.4", "0.4.2"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update
+        shell: pwsh
+        env:
+          NEW: ${{ inputs.new }}
+        run: |
+          Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip" -OutFile node.zip
+          Expand-Archive node.zip node
+          ./.github/update.ps1 -Old ${{ matrix.old }} -New $env:NEW -Xray (Resolve-Path node/xray.exe).Path
