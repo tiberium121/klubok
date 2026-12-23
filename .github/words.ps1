@@ -1,19 +1,19 @@
-# What a Russian Windows, Edge and Yandex Browser really write when a file is not known. Reads their own word files.
+# What Edge or Yandex Browser really write in Russian about an unknown file. Reads their own word files.
+param([Parameter(Mandatory)][string]$What)
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force out | Out-Null
-Get-ComputerInfo OsName, OsVersion, OsBuildNumber | Format-List
-$edge = Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-Write-Host "Edge $($edge.VersionInfo.ProductVersion)"
-Get-ChildItem $edge.Directory -Recurse -Filter "ru*.pak" | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; Copy-Item $_.FullName "out/edge-$($_.Directory.Name)-$($_.Name)" }
-Get-ChildItem $edge.Directory -Recurse -Filter "en-US.pak" | ForEach-Object { Copy-Item $_.FullName "out/edge-$($_.Directory.Name)-$($_.Name)" }
-Write-Host "--- language pack"
-try { Install-Language ru-RU -ErrorAction Stop | Out-String | Write-Host } catch { Write-Host "Install-Language: $_" }
-Get-ChildItem C:\Windows\System32\ru-RU, C:\Windows\SystemApps, C:\Windows\SystemResources -Recurse -ErrorAction SilentlyContinue |
-  Where-Object { $_.Name -match "smartscreen|AppReputation|consent" -or ($_.FullName -match "AppRep" -and $_.Name -match "ru|pri") } |
-  ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; if (-not $_.PSIsContainer) { Copy-Item $_.FullName ("out/" + ($_.FullName -replace "[:\\]+", "_")) } }
-Write-Host "--- Yandex"
-try {
-  Invoke-WebRequest "https://browser.yandex.ru/download?os=win&full=1" -OutFile y.exe -MaximumRedirection 10
+if ($What -eq "edge") {
+  $edge = Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+  Write-Host "Edge $($edge.VersionInfo.ProductVersion)"
+  Get-ChildItem $edge.Directory -Recurse -Include "ru.pak*", "en-US.pak*" | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; Copy-Item $_.FullName "out/$($_.Directory.Name)-$($_.Name)" }
+}
+if ($What -eq "yandex") {
+  curl.exe -sSL -m 90 -o y.exe "https://browser.yandex.ru/download?os=win&full=1"
   $s = Get-AuthenticodeSignature y.exe
   Write-Host "$((Get-Item y.exe).Length) $($s.Status) $($s.SignerCertificate.Subject)"
-} catch { Write-Host "Yandex: $_" }
+  if ($s.Status -ne "Valid") { exit 1 }
+  7z x y.exe -oy1 -y | Select-Object -Last 3
+  Get-ChildItem y1 -Recurse -Include *.7z, *.packed.7z, *.exe | ForEach-Object { 7z x $_.FullName "-oy2\$($_.BaseName)" -y | Out-Null }
+  Get-ChildItem y1, y2 -Recurse -ErrorAction SilentlyContinue -Include "ru.pak*", "en-US.pak*" | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; Copy-Item $_.FullName "out/$($_.Name)" }
+  Get-ChildItem y1, y2 -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)" }
+}
