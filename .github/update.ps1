@@ -75,7 +75,10 @@ Check "$New connects with the key of $Old" (WaitFor { Up } 60)
 Start-Sleep 10
 $answer = Page
 Check "a page opens through the tunnel ($answer)" ($answer -eq 204)
-Check "and it went through the node" ((Get-Content access.log -ErrorAction SilentlyContinue | Out-String) -match "gstatic")
+# The node writes its journal a moment after the page.
+$seen = WaitFor { (Get-Content access.log -ErrorAction SilentlyContinue | Out-String) -match "gstatic" } 10
+Check "and it went through the node" $seen
+if (-not $seen) { Get-Content access.log -ErrorAction SilentlyContinue | Select-Object -Last 20; Get-NetRoute -DestinationPrefix 0.0.0.0/0, 0.0.0.0/1 -ErrorAction SilentlyContinue | Format-Table | Out-String | Write-Host }
 # The service keeps the tunnel when the app is killed: stopped first, or the machine has no network once the node is gone.
 Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Service KlubokEngine -Force
