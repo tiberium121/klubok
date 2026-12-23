@@ -47,6 +47,26 @@ function Press($pattern, $last) {
   [Mouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)); Start-Sleep 3
   return $true
 }
+if ($What -eq "yandex") {
+  curl.exe -sSL -m 90 -o "$env:TEMP\y.exe" "https://browser.yandex.ru/download?os=win&full=1"
+  $sign = Get-AuthenticodeSignature "$env:TEMP\y.exe"
+  Write-Host "$(Get-Date -Format HH:mm:ss) $($sign.Status) $($sign.SignerCertificate.Subject)"
+  if ($sign.Status -ne "Valid") { exit 1 }
+  Start-Process "$env:TEMP\y.exe" "--silent --do-not-launch-chrome --lang=ru"
+  $exe = $null
+  foreach ($i in 1..45) { Start-Sleep 2; $exe = Get-ChildItem "$env:LOCALAPPDATA\Yandex\YandexBrowser\Application\browser.exe", "$env:ProgramFiles\Yandex\YandexBrowser\Application\browser.exe", "${env:ProgramFiles(x86)}\Yandex\YandexBrowser\Application\browser.exe" -ErrorAction SilentlyContinue | Select-Object -First 1; if ($exe) { break } }
+  Start-Sleep 8
+  Write-Host "$(Get-Date -Format HH:mm:ss) Yandex $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
+  if (-not $exe) { Words "no-browser"; exit 1 }
+  Get-Process browser -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Process $exe.FullName "--lang=ru --no-first-run --force-renderer-accessibility --start-maximized about:blank"
+  Start-Sleep 12
+  Words "started"
+  Start-Process $exe.FullName "--lang=ru $Url"
+  foreach ($i in 1..4) { Start-Sleep 8; Words "download-$i" }
+  Get-ChildItem "$env:USERPROFILE\Downloads" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.Name) $($_.Length)" }
+  exit 0
+}
 if ($What -eq "edge") {
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 Write-Host "Windows $([Environment]::OSVersion.Version) Edge $((Get-Item $edge).VersionInfo.ProductVersion)"
