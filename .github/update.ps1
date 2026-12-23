@@ -76,8 +76,11 @@ Start-Sleep 10
 $answer = Page
 Check "a page opens through the tunnel ($answer)" ($answer -eq 204)
 Check "and it went through the node" ((Get-Content access.log -ErrorAction SilentlyContinue | Out-String) -match "gstatic")
-# The app first: left connected to a node that is gone, the machine has no network for the steps after this one.
+# The service keeps the tunnel when the app is killed: stopped first, or the machine has no network once the node is gone.
 Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
-WaitFor { -not (Up) } 20 | Out-Null
+Stop-Service KlubokEngine -Force
+Check "the tunnel goes away with the service" (WaitFor { -not (Up) } 20)
 Stop-Process $node -Force -ErrorAction SilentlyContinue
+$answer = Page
+Check "and the network is back ($answer)" ($answer -eq 204)
 if ($failed.Count) { Write-Host "`n$($failed.Count) echec(s)"; exit 1 }
