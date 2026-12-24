@@ -28,7 +28,7 @@ Check "$First removed (exit $($p.ExitCode))" ($p.ExitCode -in 0, 3010)
 Write-Host "left behind: folder $(Test-Path $folder), service $((Get-Service KlubokEngine -ErrorAction SilentlyContinue).Status), process $(@(Get-Process Klubok* -ErrorAction SilentlyContinue).Count), shown $((Shown) -join ' ')"
 
 Install $Then "/passive"
-$now = Shown
+$now = @(Shown)
 Check "one Klubok, version $($now -join ', ')" ($now.Count -eq 1 -and $now[0] -like "$Then*")
 Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Process "$folder\Klubok.exe"
