@@ -1,0 +1,23 @@
+name: again
+on:
+  workflow_dispatch:
+    inputs:
+      then: { required: true, default: "0.4.6" }
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        first: ["0.4.2", "0.4.4", "0.4.6"]
+        open: ["", "-Open"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Again
+        shell: pwsh
+        run: ./.github/again.ps1 -First ${{ matrix.first }} -Then ${{ inputs.then }} ${{ matrix.open }}
