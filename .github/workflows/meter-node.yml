@@ -20,9 +20,12 @@ jobs:
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cf && chmod +x cf
           mkdir -p out && python3 .github/meter/node.py > node.json
           nohup ./x/xray run -c node.json > xray.log 2>&1 &
-          nohup ./cf tunnel --no-autoupdate --url http://127.0.0.1:9443 > cf.log 2>&1 &
+          nohup ./cf tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:9443 > cf.log 2>&1 &
           for i in $(seq 60); do grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' cf.log | head -1 > out/address; [ -s out/address ] && break; sleep 1; done
           test -s out/address
+          for i in $(seq 40); do grep -q 'Registered tunnel connection' cf.log && break; sleep 1; done
+          tail -15 cf.log; tail -5 xray.log
+          for i in $(seq 30); do c=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$(cat out/address)/m"); echo "public answer $c"; [ "$c" != 000 ] && [ "$c" != 530 ] && break; sleep 2; done
       - uses: actions/upload-artifact@v4
         with: { name: address, path: out/address, retention-days: 1 }
       - name: Count
