@@ -45,7 +45,15 @@ for ($i = 1; $i -le $Rest / 5; $i++) { Start-Sleep 288; Shot "2 rest $($i * 5) m
 # The network goes away for a minute, as when a laptop changes Wi-Fi; done by a program of its own, this one has no network meanwhile.
 Start-Process pwsh "-NoProfile -Command Disable-NetAdapter -Name '$card' -Confirm:`$false; Start-Sleep 60; Enable-NetAdapter -Name '$card' -Confirm:`$false" -WindowStyle Hidden
 Start-Sleep 120
-Write-Host "network came back, tunnel up: $(WaitFor { Up } 90)"
+$from = Get-Date
+$back = WaitFor { Up } 300
+Write-Host "network came back, tunnel up by itself: $back ($([int]((Get-Date) - $from).TotalSeconds) s)  $((Get-Content $settings | Where-Object { $_ -like 'last*' }) -join ' ')"
+if (-not $back) { # what the person does then: opens it again
+  Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+  Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"
+  Write-Host "opened again, tunnel up: $(WaitFor { Up } 120)"
+  Start-Sleep 25
+}
 Shot "3 after the cut"
 for ($i = 1; $i -le $Rest / 5; $i++) { Start-Sleep 288; Shot "4 rest after the cut $($i * 5) min" }
 Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Service KlubokEngine -Force

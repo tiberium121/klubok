@@ -1,7 +1,7 @@
 # One gigabyte with the browser, as a person does.
 import glob, os, time
 from selenium import webdriver
-PLACES = ["https://ash-speed.hetzner.com/1GB.bin", "https://fsn1-speed.hetzner.com/1GB.bin", "https://proof.ovh.net/files/1Gb.dat"]
+PLACES = ["https://proof.ovh.net/files/1Gb.dat", "https://proof.ovh.net/files/1Gb.dat"]
 d = os.path.join(os.getcwd(), "got"); os.makedirs(d, exist_ok=True)
 o = webdriver.EdgeOptions(); o.add_argument("--headless=new")
 b = webdriver.Edge(options=o)
