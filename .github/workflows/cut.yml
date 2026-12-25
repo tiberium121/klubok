@@ -1,0 +1,23 @@
+name: cut
+on:
+  workflow_dispatch:
+    inputs:
+      node: { required: true, type: string }
+      versions: { required: true, type: string, default: '[["0.4.2",1,60],["0.4.9",2,60],["0.4.9",3,5]]' }
+      unused: { required: false, type: string }
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ${{ fromJSON(inputs.versions) }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      METER_ID: ${{ secrets.METER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./.github/meter/cut.ps1 -Version ${{ matrix.what[0] }} -User ${{ matrix.what[1] }} -Node ${{ inputs.node }} -Cut ${{ matrix.what[2] }}
