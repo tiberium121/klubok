@@ -1,0 +1,38 @@
+name: meter-node
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: { required: true, type: string, default: "85" }
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    env:
+      ID: ${{ secrets.METER_ID }}
+      MINUTES: ${{ inputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start
+        run: |
+          curl -fsSL https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip -o x.zip && unzip -q x.zip -d x
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o cf && chmod +x cf
+          mkdir -p out && python3 .github/meter/node.py > node.json
+          nohup ./x/xray run -c node.json > xray.log 2>&1 &
+          nohup ./cf tunnel --no-autoupdate --url http://127.0.0.1:9443 > cf.log 2>&1 &
+          for i in $(seq 60); do grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' cf.log | head -1 > out/address; [ -s out/address ] && break; sleep 1; done
+          test -s out/address
+      - uses: actions/upload-artifact@v4
+        with: { name: address, path: out/address, retention-days: 1 }
+      - name: Count
+        run: |
+          end=$(( $(date +%s) + MINUTES * 60 ))
+          while [ $(date +%s) -lt $end ]; do
+            echo "$(date -u +%H:%M:%S) $(./x/xray api statsquery --server=127.0.0.1:10085 -pattern 'user>>>' | python3 -c 'import json,sys; print(" ".join(sorted(s["name"].replace("user>>>","").replace(">>>traffic>>>",".")+"="+str(s.get("value",0)) for s in json.load(sys.stdin).get("stat",[]))))')" >> out/count.txt
+            sleep 10
+          done
+          cp access.log out/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: count, path: out, retention-days: 3 }

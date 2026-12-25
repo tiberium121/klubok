@@ -1,0 +1,23 @@
+name: meter
+on:
+  workflow_dispatch:
+    inputs:
+      node: { required: true, type: string }
+      versions: { required: true, type: string, default: '[["0.4.2",1],["0.4.4",2],["0.4.9",3]]' }
+      rest: { required: true, type: string, default: "20" }
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ${{ fromJSON(inputs.versions) }}
+    runs-on: windows-latest
+    timeout-minutes: 95
+    env:
+      METER_ID: ${{ secrets.METER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./.github/meter/meter.ps1 -Version ${{ matrix.what[0] }} -User ${{ matrix.what[1] }} -Node ${{ inputs.node }} -Rest ${{ inputs.rest }}
