@@ -3,6 +3,8 @@ param([string]$Version, [int]$User, [string]$Node, [int]$Rest = 20)
 $ErrorActionPreference = "Stop"
 $id = $env:METER_ID.Substring(0, 34) + $User.ToString("x2")
 $dir = "$PWD"
+# By number: once the tunnel is up, nobody but the tunnel answers for names.
+$ip = (Resolve-DnsName $Node -Type A | Where-Object { $_.IPAddress } | Select-Object -First 1).IPAddress
 function WaitFor([scriptblock]$t, [int]$s) { for ($i = 0; $i -lt $s * 2; $i++) { if (& $t) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
 function Up { (Get-NetAdapter Klubok -ErrorAction SilentlyContinue).Status -eq "Up" }
 $net = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
@@ -19,7 +21,7 @@ Invoke-WebRequest "https://github.com/tiberium121/klubok/releases/download/v$Ver
 $p = Start-Process msiexec "/i k.msi /qn /norestart" -Wait -PassThru; Write-Host "installed $Version ($($p.ExitCode))"
 $one = { param($n) @{ remarks = $n; dns = @{ servers = @("1.1.1.1"); queryStrategy = "UseIPv4" }; inbounds = @()
   outbounds = @(
-    @{ tag = "proxy"; protocol = "vless"; settings = @{ vnext = @(@{ address = $Node; port = 443; users = @(@{ id = $id; encryption = "none" }) }) }
+    @{ tag = "proxy"; protocol = "vless"; settings = @{ vnext = @(@{ address = $ip; port = 443; users = @(@{ id = $id; encryption = "none" }) }) }
        streamSettings = @{ network = "ws"; security = "tls"; tlsSettings = @{ serverName = $Node }; wsSettings = @{ path = "/m"; host = $Node } } },
     @{ tag = "direct"; protocol = "freedom" })
   routing = @{ rules = @(@{ type = "field"; network = "tcp,udp"; outboundTag = "proxy" }) } } }
@@ -33,9 +35,11 @@ $meter = Start-Process "$dir\built\meter.exe" "$dir\meter.txt" -PassThru -Window
 if (-not (WaitFor { Test-Path "$dir\meter.txt" } 40)) { throw "no meter" }
 Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"
 if (-not (WaitFor { Up } 90)) { Get-Content $settings | Where-Object { $_ -like "last*" }; throw "not connected" }
-Start-Sleep 20
+Start-Sleep 25
 Shot "0 connected"
+if (-not (Up)) { Get-Content $settings | Where-Object { $_ -like "last*" }; throw "the connection did not hold" }
 python .github/meter/get.py
+if ($LASTEXITCODE) { throw "no file" }
 Shot "1 after the file"
 for ($i = 1; $i -le $Rest / 5; $i++) { Start-Sleep 288; Shot "2 rest $($i * 5) min" }
 # The network goes away for a minute, as when a laptop changes Wi-Fi; done by a program of its own, this one has no network meanwhile.
