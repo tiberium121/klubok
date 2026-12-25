@@ -20,4 +20,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
-        run: ./.github/meter/cut.ps1 -Version ${{ matrix.what[0] }} -User ${{ matrix.what[1] }} -Node ${{ inputs.node }} -Cut ${{ matrix.what[2] }}
+        run: ./.github/meter/cut.ps1 -Version ${{ matrix.what[0] }} -User ${{ matrix.what[1] }} -Node ${{ inputs.node }} -Cut ${{ matrix.what[2] }} -New '${{ matrix.what[3] }}'

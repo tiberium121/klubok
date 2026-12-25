@@ -1,5 +1,5 @@
 # How much does Klubok use compared with what the person downloads? One known file, then rest, then rest after the network went away.
-param([string]$Version, [int]$User, [string]$Node, [int]$Cut = 60)
+param([string]$Version, [int]$User, [string]$Node, [int]$Cut = 60, [string]$New = '')
 $ErrorActionPreference = "Stop"
 $id = $env:METER_ID.Substring(0, 34) + $User.ToString("x2")
 $dir = "$PWD"
@@ -17,6 +17,12 @@ function Shot($name) {
 }
 Invoke-WebRequest "https://github.com/tiberium121/klubok/releases/download/v$Version/Klubok.msi" -OutFile k.msi
 $p = Start-Process msiexec "/i k.msi /qn /norestart" -Wait -PassThru; Write-Host "installed $Version ($($p.ExitCode))"
+if ($New) {
+  $at = (Get-ChildItem "$env:ProgramFiles\Klubok" -Recurse -Filter klubok-engine.exe | Select-Object -First 1).FullName
+  Stop-Service KlubokEngine -Force -ErrorAction SilentlyContinue
+  Invoke-WebRequest "https://github.com/tiberium121/klubok/releases/download/$New/klubok-engine.exe" -OutFile $at
+  Write-Host "installed the engine $New $((Get-FileHash $at).Hash.Substring(0, 12))"
+}
 $one = { param($n) @{ remarks = $n; dns = @{ servers = @("1.1.1.1"); queryStrategy = "UseIPv4" }; inbounds = @()
   outbounds = @(
     @{ tag = "proxy"; protocol = "vless"; settings = @{ vnext = @(@{ address = $ip; port = 443; users = @(@{ id = $id; encryption = "none" }) }) }
