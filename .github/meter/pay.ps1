@@ -47,6 +47,8 @@ Start-Sleep 2
 New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
 @("onboarded=true", "connectOnOpen=true", "autostartAsked=true", "firstKeyConnected=true", "key=http://127.0.0.1:8088/key") | Set-Content $settings -Encoding ascii
 Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"
+# The first opening only reads the key; the person's app has had it for long.
+WaitFor { (Date) -gt 0 } 30 | Out-Null; Start-Sleep 2; Get-Process Klubok | Stop-Process -Force; Start-Sleep 2; Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"
 Write-Host "connected: $(WaitFor { Up } 60)"; Start-Sleep 8
 $before = Date; Shot "before"
 $h = (Get-Process Klubok | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
