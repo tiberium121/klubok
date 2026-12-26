@@ -29,8 +29,8 @@ function Date { $l = Get-Content $settings | Where-Object { $_ -like "userInfo=*
 
 Invoke-WebRequest "https://github.com/tiberium121/klubok/releases/download/v$Version/Klubok.msi" -OutFile k.msi
 Invoke-WebRequest "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip" -OutFile node.zip; Expand-Archive node.zip node
-$p = Start-Process msiexec "/i k.msi /qn /norestart" -Wait -PassThru; Write-Host "installed $Version ($($p.ExitCode))"
 $net = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
+$p = Start-Process msiexec "/i k.msi /qn /norestart" -Wait -PassThru; Write-Host "installed $Version ($($p.ExitCode))"
 $address = $net.IPv4Address[0].IPAddress; $id = "11111111-2222-4333-8444-555555555555"
 @{ log = @{ loglevel = "warning" }
   inbounds = @(@{ port = 9443; listen = "0.0.0.0"; protocol = "vless"; settings = @{ clients = @(@{ id = $id }); decryption = "none" } })
@@ -67,3 +67,4 @@ $t = Get-Date; Start-Sleep 1; Write-Host "$(Now) back in Klubok, front=$(Front)"
 $ok = WaitFor { (Date) -gt $before } 70
 Write-Host "RESULT $Version lag=$Lag new date in the app: $ok after $([int]((Get-Date) - $t).TotalSeconds) s, still connected: $(Up)"
 Start-Sleep 2; Shot "after"; Off; Get-Content shop.txt
+exit 0

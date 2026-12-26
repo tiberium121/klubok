@@ -35,6 +35,16 @@ $parsed = ((@{ op = "parse"; body = $body } | ConvertTo-Json -Compress) | & $eng
 $safe = [regex]::Replace($parsed.Replace("\", "\\"), "[^\x20-\x7e]", { "\u{0:x4}" -f [int][char]$args[0].Value })
 $settings = "$env:APPDATA\Klubok\settings.properties"; New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
 @("onboarded=true", "connectOnOpen=true", "autostartAsked=true", "firstKeyConnected=true", "updatedAt=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())", "key=https://subscription.example.invalid/test", "parsed=$safe") | Set-Content $settings -Encoding ascii
+function Reach { curl.exe -s -m 8 -o NUL -w "%{http_code} %{time_total}" --resolve "${Node}:443:$ip" "https://$Node/m" }
+if ($Cut -eq 0) { # only: does it connect the first time, and how fast?
+  Write-Host "REACH before: $(Reach) by $ip"
+  for ($k = 1; $k -le 3; $k++) {
+    $t = Get-Date; Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"; $ok = WaitFor { Up } 45
+    Write-Host "FIRST $Version try $k connected=$ok after $([math]::Round(((Get-Date) - $t).TotalSeconds, 1)) s $((Get-Content $settings | Where-Object { $_ -like 'lastError*' }) -join '') reach: $(Reach)"
+    Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Restart-Service KlubokEngine -Force; Start-Sleep 4
+  }
+  Stop-Service KlubokEngine -Force; exit 0
+}
 Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"
 if (-not (WaitFor { Up } 90)) { Get-Content $settings | Where-Object { $_ -like "last*" }; throw "not connected" }
 Start-Sleep 25
