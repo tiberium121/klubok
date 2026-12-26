@@ -1,0 +1,24 @@
+name: pay
+on:
+  workflow_dispatch:
+    inputs:
+      versions: { required: true, type: string, default: '[["0.4.9",0]]' }
+      x: { required: false, type: string, default: "0" }
+      y: { required: false, type: string, default: "0" }
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ${{ fromJSON(inputs.versions) }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./.github/meter/pay.ps1 -Version ${{ matrix.what[0] }} -Lag ${{ matrix.what[1] }} -X ${{ inputs.x }} -Y ${{ inputs.y }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pay-${{ matrix.what[0] }}-${{ matrix.what[1] }}", path: out, retention-days: 3 }
