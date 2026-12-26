@@ -7,8 +7,9 @@ $dir = "$PWD"
 $ip = (Resolve-DnsName $Node -Type A | Where-Object { $_.IPAddress } | Select-Object -First 1).IPAddress
 function WaitFor([scriptblock]$t, [int]$s) { for ($i = 0; $i -lt $s * 2; $i++) { if (& $t) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
 function Up { (Get-NetAdapter Klubok -ErrorAction SilentlyContinue).Status -eq "Up" }
-$net = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1
-$card = $net.InterfaceAlias
+# Some of these machines have two cards behind one connection: Get-NetIPConfiguration gives up there.
+$card = (Get-NetRoute -DestinationPrefix "0.0.0.0/0" | Sort-Object { $_.RouteMetric + $_.InterfaceMetric } | Select-Object -First 1).InterfaceAlias
+Write-Host "TWIN $(try { Get-NetIPConfiguration | Out-Null; 'no' } catch { 'yes' })"
 function Shot($name) {
   Start-Sleep 12 # both counters write a little later
   $a = Get-NetAdapterStatistics $card; $b = Get-NetAdapterStatistics Klubok -ErrorAction SilentlyContinue
