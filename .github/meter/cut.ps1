@@ -36,14 +36,23 @@ $safe = [regex]::Replace($parsed.Replace("\", "\\"), "[^\x20-\x7e]", { "\u{0:x4}
 $settings = "$env:APPDATA\Klubok\settings.properties"; New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
 @("onboarded=true", "connectOnOpen=true", "autostartAsked=true", "firstKeyConnected=true", "updatedAt=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())", "key=https://subscription.example.invalid/test", "parsed=$safe") | Set-Content $settings -Encoding ascii
 function Reach { curl.exe -s -m 8 -o NUL -w "%{http_code} %{time_total}" --resolve "${Node}:443:$ip" "https://$Node/m" }
-if ($Cut -eq 0) { # only: does it connect the first time, and how fast?
-  # Nothing touches the server before the app does. The real first opening is the first one only.
-  for ($k = 1; $k -le 2; $k++) {
-    $t = Get-Date; Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"; $ok = WaitFor { Up } 90
-    Write-Host "FIRST $Version try $k connected=$ok after $([math]::Round(((Get-Date) - $t).TotalSeconds, 1)) s $((Get-Content $settings | Where-Object { $_ -like 'lastError*' }) -join '') reach: $(Reach)"
-    Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Restart-Service KlubokEngine -Force; Start-Sleep 4
+function Cards($w) {
+  Get-NetAdapter -IncludeHidden | Where-Object { $_.Status -eq "Up" -or $_.Name -like "*lubok*" } | ForEach-Object { Write-Host "CARD $w $($_.Name) | $($_.InterfaceDescription) | $($_.Status) | $($_.ifIndex) | $($_.MacAddress)" }
+  Get-NetRoute -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "ROUTE $w $($_.ifIndex) $($_.InterfaceAlias) $($_.NextHop) $($_.RouteMetric)+$($_.InterfaceMetric)" }
+}
+if ($Cut -eq 0) { # only: does it connect the very first time? Nothing touches the server before the app does.
+  Cards "before"
+  $began = Get-Date; Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"; $ok = WaitFor { Up } 60
+  $err = { (Get-Content $settings | Where-Object { $_ -like 'lastError*' }) -join '' }
+  Write-Host "FIRST $Version connected=$ok after $([math]::Round(((Get-Date) - $began).TotalSeconds, 1)) s $(& $err)"
+  if ($ok) { Start-Sleep 15; $w = try { (Invoke-WebRequest "https://www.gstatic.com/generate_204" -TimeoutSec 8 -UseBasicParsing).StatusCode } catch { "none" }; Write-Host "THEN tunnel=$(Up) web=$w $(& $err)" }
+  if (-not (Up)) {
+    Cards "failed"; Write-Host "WHY reach: $(Reach)"
+    Get-WinEvent -FilterHashtable @{ LogName = "System"; StartTime = $began.AddSeconds(-30) } -ErrorAction SilentlyContinue | Sort-Object TimeCreated | Select-Object -First 40 | ForEach-Object { Write-Host "EVENT $($_.TimeCreated.ToUniversalTime().ToString('HH:mm:ss')) $($_.ProviderName) $($_.Id) $(($_.Message -split "`n")[0])" }
+    foreach ($k in 1, 2) { Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"; Write-Host "AGAIN $k connected=$(WaitFor { Up } 45) $(& $err)"; if (Up) { break } }
+    if (-not (Up)) { Restart-Service KlubokEngine -Force; Get-Process Klubok | Stop-Process -Force; Start-Sleep 3; Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"; Write-Host "SERVICE connected=$(WaitFor { Up } 45) $(& $err)"; Cards "end" }
   }
-  Stop-Service KlubokEngine -Force; exit 0
+  Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Service KlubokEngine -Force; exit 0
 }
 Start-Process "$env:ProgramFiles\Klubok\Klubok.exe"
 if (-not (WaitFor { Up } 90)) { Get-Content $settings | Where-Object { $_ -like "last*" }; throw "not connected" }
