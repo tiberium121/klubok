@@ -54,7 +54,9 @@ $before = Date; Shot "before"
 $h = (Get-Process Klubok | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
 $r = New-Object W+R; [W]::GetWindowRect($h, [ref]$r) | Out-Null
 Write-Host "window $($r.L),$($r.T) $($r.Rr),$($r.B) front=$(Front) date=$before readings=$((Select-String '/key' shop.txt).Count)"
-if (-not $X) { Get-Content shop.txt; exit 0 }
+# Off before the end: the node goes away with the test, and the machine could not send its results.
+function Off { Get-Process Klubok -ErrorAction SilentlyContinue | Stop-Process -Force; Stop-Service KlubokEngine -Force; WaitFor { -not (Up) } 20 | Out-Null; Start-Sleep 3 }
+if (-not $X) { Off; Get-Content shop.txt; exit 0 }
 [W]::Click($r.L + $X, $r.T + $Y); $opened = WaitFor { Select-String '/cabinet' shop.txt -Quiet } 25
 Start-Sleep 6; Write-Host "$(Now) payment page opened: $opened, front=$(Front)"; Shot "shop"
 $quiet = (Select-String '/key' shop.txt).Count
@@ -64,4 +66,4 @@ Write-Host "$(Now) paid (known by the site after $Lag s), readings since: $((Sel
 $t = Get-Date; Start-Sleep 1; Write-Host "$(Now) back in Klubok, front=$(Front)"
 $ok = WaitFor { (Date) -gt $before } 70
 Write-Host "RESULT $Version lag=$Lag new date in the app: $ok after $([int]((Get-Date) - $t).TotalSeconds) s, still connected: $(Up)"
-Start-Sleep 2; Shot "after"; Get-Content shop.txt
+Start-Sleep 2; Shot "after"; Off; Get-Content shop.txt
